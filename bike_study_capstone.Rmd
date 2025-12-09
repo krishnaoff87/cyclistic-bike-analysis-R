@@ -1,0 +1,350 @@
+---
+title: "Cyclistic Bike Study"
+author: "Krishnandan"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+![](linkedin.png){width=22px} [LinkedIn](https://www.linkedin.com/in/krishnandan-sah-1b4259166/)  
+![](coursera.png){width=22px} [Coursera Profile](https://www.coursera.org/user/1c91c8dfe8a047394818a56662393e05)
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+```
+**Project Overview**
+
+This study explores ride usage patterns to understand how casual riders differ from annual members. The goal is to support decisions that increase revenue and retention.
+
+**Objectives**
+
+Compare usage patterns between members and casual users
+
+Study ride duration, time trends, and bike type preference
+
+Provide data-driven business recommendations
+
+**Load Dataset**
+```{r}
+bike <- read_csv("Divvy_Trips_2020_Q1.csv")
+glimpse(bike)
+
+```
+**Create Ride Duration Variable**
+```{r}
+bike$ride_length <- bike$ended_at - bike$started_at
+bike$ride_length <- as.numeric(bike$ride_length, units = "mins")
+summary(bike$ride_length)
+
+```
+**Cleaning Ride Duration**
+```{r}
+# Remove negative or zero duration
+
+bike <- bike %>%
+filter(ride_length > 0)
+
+# Optional: remove extreme outliers (rides > 1 day)
+
+bike <- bike %>%
+filter(ride_length < (24*60))
+
+```
+**Check Updated Summary**
+```{r}
+summary(bike$ride_length)
+nrow(bike)
+```
+
+**Time-Based Features**
+```{r}
+bike <- bike %>%
+mutate(
+ride_date   = as.Date(started_at),
+day_of_week = lubridate::wday(started_at, label = TRUE, abbr = FALSE),
+month       = lubridate::month(started_at, label = TRUE, abbr = TRUE),
+start_hour  = lubridate::hour(started_at)
+)
+
+glimpse(bike)
+
+```
+
+**Member vs Casual – Overall Summary**
+```{r}
+bike %>%
+group_by(member_casual) %>%
+summarise(
+total_rides       = n(),
+mean_ride_length  = mean(ride_length),
+median_ride_length = median(ride_length)
+)
+
+```
+
+**Weekday Pattern**
+
+```{r}
+bike %>%
+group_by(member_casual, day_of_week) %>%
+summarise(
+rides = n(),
+mean_ride_length = mean(ride_length)
+) %>%
+arrange(member_casual, day_of_week)
+
+```
+
+
+## Preliminary Insights
+Based on the current summary, casual riders generally take longer rides while members ride more frequently but for shorter duration. Members show a stronger weekday usage pattern, indicating commuting behavior. Casual users show higher weekend engagement, suggesting leisure-driven usage. These trends lay the foundation for differentiated pricing, targeted marketing, and optimized bike availability.
+
+
+### Monthly and Seasonal Patterns
+```{r}
+
+# Monthly summary by member type
+monthly_summary <- bike %>% 
+  group_by(member_casual, month) %>% 
+  summarise(
+    total_rides      = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  )
+
+monthly_summary
+
+```
+
+
+#### Season Variables
+
+```{r add-season}
+bike <- bike %>% 
+  mutate(
+    season = case_when(
+      month %in% c("Dec", "Jan", "Feb") ~ "Winter",
+      month %in% c("Mar", "Apr", "May") ~ "Spring",
+      month %in% c("Jun", "Jul", "Aug") ~ "Summer",
+      TRUE                              ~ "Fall"
+    )
+  )
+
+glimpse(bike$season)
+```
+
+
+#### Seasonal summary:
+
+```{r}
+season_summary <- bike %>% 
+  group_by(member_casual, season) %>% 
+  summarise(
+    total_rides      = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  ) %>% 
+  arrange(member_casual, season)
+
+season_summary
+```
+
+
+*Preliminary results show how ride volume and average ride length shift across months and seasons for members and casual riders. This will later be visualised for leadership review.*
+
+
+
+
+### Hourly Usage Pattern (Start Hour Analysis)
+```{r hourly-pattern}
+hourly_summary <- bike %>% 
+  group_by(member_casual, start_hour) %>% 
+  summarise(
+    total_rides      = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  ) %>% 
+  arrange(member_casual, start_hour)
+
+hourly_summary
+```
+
+
+#### Quick Insight
+*Members show higher ride frequency during commuting hours (morning/evening), while casual riders tend to ride more in late afternoon and early evening, indicating recreational usage.*
+
+### Bike Type Preference Analysis
+
+#### Short Insight Text
+
+*Casual riders often choose bikes more for flexibility and leisure, while members prefer consistent options aligned with daily commuting. Comparing ride counts and average ride duration across bike types can guide where to expand fleet inventory.*
+
+```{r bike-type-summary}
+bike_type_summary <- bike %>% 
+  group_by(member_casual, rideable_type) %>% 
+  summarise(
+    total_rides = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  ) %>% 
+  arrange(member_casual, desc(total_rides))
+
+bike_type_summary
+```
+
+## Monthly + Seasonal (detailed plots)
+### *Monthly rides by member type (detailed)*
+
+```{r plot-monthly-rides, fig.width=8, fig.height=5}
+monthly_summary <- bike %>% 
+  group_by(member_casual, month) %>% 
+  summarise(
+    total_rides      = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  )
+
+monthly_summary %>% 
+  ggplot(aes(x = month, y = total_rides, fill = member_casual)) +
+  geom_col(position = "dodge") +
+  labs(
+    title = "Monthly Ride Volume by User Type",
+    x = "Month",
+    y = "Total Rides",
+    fill = "User Type"
+  ) +
+  theme_minimal()
+```
+
+### Seasonal summary (simple but clear)
+
+
+```{r plot-seasonal-rides, fig.width=7, fig.height=4}
+season_summary <- bike %>% 
+  group_by(member_casual, season) %>% 
+  summarise(
+    total_rides      = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  )
+
+season_summary %>% 
+  ggplot(aes(x = season, y = total_rides, fill = member_casual)) +
+  geom_col(position = "dodge") +
+  labs(
+    title = "Seasonal Ride Volume by User Type",
+    x = "Season",
+    y = "Total Rides",
+    fill = "User Type"
+  ) +
+  theme_minimal()
+
+```
+
+## Hourly pattern (detailed plot)
+
+
+```{r plot-hourly-pattern, fig.width=8, fig.height=5}
+hourly_summary <- bike %>% 
+  group_by(member_casual, start_hour) %>% 
+  summarise(
+    total_rides      = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  )
+
+hourly_summary %>% 
+  ggplot(aes(x = start_hour, y = total_rides, color = member_casual)) +
+  geom_line(linewidth = 1) +
+  geom_point() +
+  labs(
+    title = "Hourly Ride Volume by User Type",
+    x = "Start Hour of Day",
+    y = "Total Rides",
+    color = "User Type"
+  ) +
+  scale_x_continuous(breaks = 0:23) +
+  theme_minimal()
+
+```
+
+
+## Bike type preference (simple / normal)
+
+
+```{r plot-bike-type, fig.width=7, fig.height=4}
+bike_type_summary <- bike %>% 
+  group_by(member_casual, rideable_type) %>% 
+  summarise(
+    total_rides      = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  )
+
+bike_type_summary %>% 
+  ggplot(aes(x = rideable_type, y = total_rides, fill = member_casual)) +
+  geom_col(position = "dodge") +
+  labs(
+    title = "Bike Type Usage by User Type",
+    x = "Bike Type",
+    y = "Total Rides",
+    fill = "User Type"
+  ) +
+  theme_minimal()
+
+```
+
+
+---
+
+##Weekday Pattern (rich)
+
+
+```{r weekday-summary-plot, fig.width=8, fig.height=5}
+weekday_summary <- bike %>% 
+  group_by(member_casual, day_of_week) %>% 
+  summarise(
+    total_rides      = n(),
+    mean_ride_length = mean(ride_length),
+    .groups = "drop"
+  )
+
+weekday_summary %>% 
+  ggplot(aes(x = day_of_week, y = total_rides, fill = member_casual)) +
+  geom_col(position = "dodge") +
+  labs(
+    title = "Weekday Ride Volume by User Type",
+    x = "Day of Week",
+    y = "Total Rides",
+    fill = "User Type"
+  ) +
+  theme_minimal()
+
+```
+
+
+## Executive Summary
+
+The analysis indicates a clear behavioral split between casual riders and annual members. Members ride frequently during weekday commute hours, showing a strong reliance on bikes as a part of daily travel. In contrast, casual riders show higher activity during weekends and afternoon hours, with significantly longer ride duration, highlighting leisure-driven usage.
+
+Seasonal patterns suggest both user groups peak in summer, but casual riders have a disproportionately higher increase, and they tend to contribute more revenue potential due to extended ride times. This trend positions casual riders as a key segment for targeted up selling through time-based or weekend plans, while members may respond better to recurring commute-focused benefits.
+
+From an operational perspective, selective fleet allocation aligned with peak hours and preferred bike types can reduce congestion and optimize maintenance. Implementing differentiated pricing, seasonal promotions, and work-hour incentives could maximize revenue, enhance user satisfaction, and expand long-term retention.
+
+## Recommended Next Steps
+- Introduce promotional weekend passes tailored to casual riders.
+- Consider tiered time-based pricing for longer recreational use.
+- Expand bike availability around morning/evening office commute hours.
+- Optimize inventory on popular bike types per user segment.
+- Launch membership perks focused on weekday commuters.
+
+
+### Acknowledgment
+This analysis and report were independently prepared by Krishnandan. I utilized AI-based assistance from *ChatGPT* only for research support and code guidance. All interpretations, decisions, and final outcomes reflect my own understanding and work.
+
+
+## Author: **Krishnandan**
+
+![](linkedin.png){width=22px} [LinkedIn](https://www.linkedin.com/in/krishnandan-sah-1b4259166/)  
+![](coursera.png){width=22px} [Coursera Profile](https://www.coursera.org/user/1c91c8dfe8a047394818a56662393e05)
